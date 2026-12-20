@@ -3,6 +3,7 @@ import { cors } from 'npm:hono/cors';
 import { logger } from 'npm:hono/logger';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import * as kv from './kv_store.tsx';
+import { handleDemoRequest } from './demo-handler.ts';
 
 const app = new Hono();
 
@@ -57,9 +58,6 @@ const initializeInventory = async () => {
     console.log("Inventory data initialized with complete product catalog");
   }
 };
-
-// Initialize on startup
-await initializeInventory();
 
 // Health check endpoint
 app.get("/make-server-63cffc09/health", (c) => {
@@ -1022,4 +1020,5 @@ app.post("/make-server-63cffc09/auth/admin/reset-password", async (c) => {
   }
 });
 
-Deno.serve(app.fetch);
+// The legacy routes must not be served by the portfolio demo.
+Deno.serve(handleDemoRequest);

@@ -11,15 +11,17 @@ import { AddProductModal } from './components/AddProductModal';
 import { ProductManagerModal } from './components/ProductManagerModal';
 import { RequestsOverviewTable } from './components/RequestsOverviewTable';
 import { AdminRequestCart } from './components/AdminRequestCart';
-import { Product, RequestItem } from './types';
-import { projectId, publicAnonKey } from '/utils/supabase/info';
+import { DemoRequest, Product, RequestItem, RequestSubmission } from './types';
+import { projectId, publicAnonKey } from '../../utils/supabase/info';
+import { demoCatalog } from '../../supabase/functions/server/demo-catalog';
 import { toast } from 'sonner';
 import { Toaster } from './components/ui/sonner';
 import { Button } from './components/ui/button';
 import * as XLSX from 'xlsx';
 import { NexaBoxLogo } from './components/NexaBoxLogo';
 
-const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-63cffc09`;
+const FUNCTIONS_URL = `https://${projectId}.supabase.co/functions/v1`;
+const API_BASE = `${FUNCTIONS_URL}/make-server-63cffc09`;
 
 // Portfolio demo mode — submissions show a success UI but nothing is saved to the database
 const DEMO_MODE = true;
@@ -28,9 +30,9 @@ type AppMode = 'landing' | 'user-view' | 'admin-view';
 
 export default function App() {
   const [appMode, setAppMode] = useState<AppMode>('landing');
-  const [userName, setUserName] = useState('');
-  const [userEmail, setUserEmail] = useState('');
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<Product[]>(demoCatalog);
+  const [demoRequests, setDemoRequests] = useState<DemoRequest[]>([]);
+  const [catalogSource, setCatalogSource] = useState<'bundled' | 'supabase'>('bundled');
   const [currentRequest, setCurrentRequest] = useState<RequestItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,16 +47,41 @@ export default function App() {
   const [isResettingInventory, setIsResettingInventory] = useState(false);
   const [showDatabaseManager, setShowDatabaseManager] = useState(false);
 
-  // Fetch inventory data
+  // Load only the fictional Edge catalog, without blocking the bundled demo.
   useEffect(() => {
-    if (appMode === 'admin-view' || appMode === 'user-view') {
-      fetchInventory();
-    }
-  }, [appMode]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timeout = window.setTimeout(() => controller.abort(), 5000);
+    void (async () => {
+      for (const slug of ['make-server-63cffc09', 'server']) {
+        try {
+          const response = await fetch(`${FUNCTIONS_URL}/${slug}/demo-catalog`, {
+            headers: {
+              apikey: publicAnonKey,
+              ...(publicAnonKey.startsWith('eyJ') ? { Authorization: `Bearer ${publicAnonKey}` } : {}),
+            },
+            signal,
+          });
+          if (!response.ok) continue;
+          const data = await response.json();
+          if (data?.mode !== 'nexabox-demo' || !Array.isArray(data.products) || !data.products.length || signal.aborted) continue;
+          setProducts(previous => previous === demoCatalog ? data.products : previous);
+          setCatalogSource('supabase');
+          break;
+        } catch {
+          if (signal.aborted) break;
+        }
+      }
+    })();
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, []);
 
   // Poll for new requests when admin is logged in
   useEffect(() => {
-    if (appMode === 'admin-view') {
+    if (!DEMO_MODE && appMode === 'admin-view') {
       // Initial fetch
       fetchRequestCount();
       
@@ -68,6 +95,7 @@ export default function App() {
   }, [appMode]);
 
   const fetchRequestCount = async () => {
+    if (DEMO_MODE) return;
     try {
       const response = await fetch(`${API_BASE}/requests/all`, {
         headers: {
@@ -94,6 +122,7 @@ export default function App() {
   };
 
   const fetchInventory = async () => {
+    if (DEMO_MODE) return;
     try {
       setLoading(true);
       const response = await fetch(`${API_BASE}/inventory`, {
@@ -132,9 +161,29 @@ export default function App() {
     toast.info(`Removed ${removedItem.productName} from request`);
   };
 
+  const recordDemoRequest = (submission: RequestSubmission) => {
+    setDemoRequests(previous => [{
+      ...submission,
+      drNumber: submission.drNumber ?? '',
+      id: crypto.randomUUID(),
+      timestamp: new Date().toISOString(),
+      totalValue: submission.items.reduce((sum, item) => sum + item.total, 0),
+    }, ...previous]);
+    setProducts(previous => previous.map(product => ({
+      ...product,
+      sizes: product.sizes.map(size => ({
+        ...size,
+        stock: Math.max(0, size.stock - submission.items.reduce((sum, item) =>
+          item.productName === product.name && item.category === product.category && item.size === size.size
+            ? sum + item.quantity : sum, 0)),
+      })),
+    })));
+  };
+
   const handleSubmit = async (submittedBy: string, drNumber: string, clientName: string, deliveryAddress: string, deliveryDate: string, notes?: string) => {
     if (DEMO_MODE) {
-      toast.success('Request submitted! (Demo mode — nothing was saved)');
+      recordDemoRequest({ submittedBy, drNumber, clientName, deliveryAddress, deliveryDate, notes, items: currentRequest });
+      toast.success('Demo request submitted. It clears when you reload.');
       setCurrentRequest([]);
       return;
     }
@@ -350,17 +399,12 @@ export default function App() {
       <>
         <Toaster position="top-right" />
         <UserFormView
-          userName={userName}
-          userEmail={userEmail}
+          products={products}
+          onSubmitDemo={recordDemoRequest}
           onLogout={() => {
             setAppMode('landing');
-            setUserName('');
-            setUserEmail('');
             setCurrentRequest([]);
           }}
-          apiBase={API_BASE}
-          authToken={publicAnonKey}
-          demoMode={DEMO_MODE}
         />
       </>
     );
@@ -401,7 +445,7 @@ export default function App() {
       <Toaster position="top-right" />
       {DEMO_MODE && (
         <div className="bg-violet-600 text-white text-center text-sm font-medium py-2 px-4" style={{ fontFamily: "'JetBrains Mono', monospace", letterSpacing: '0.05em' }}>
-          PORTFOLIO DEMO — reads are live, all writes are blocked
+          PORTFOLIO DEMO — {catalogSource === 'supabase' ? 'catalog loaded from Supabase' : 'using bundled catalog'} · changes clear on reload
         </div>
       )}
 
@@ -428,9 +472,9 @@ export default function App() {
               <Database className="w-4 h-4 mr-2" />
               <span className="hidden sm:inline">Manage Database</span>
               <span className="sm:hidden">Database</span>
-              {requestCount > 0 && (
+              {demoRequests.length > 0 && (
                 <span className="absolute -top-2 -right-2 bg-yellow-400 text-black text-xs font-bold rounded-full w-6 h-6 flex items-center justify-center animate-pulse">
-                  {requestCount}
+                  {demoRequests.length}
                 </span>
               )}
             </Button>
@@ -480,6 +524,7 @@ export default function App() {
         }}
         products={products}
         demoMode={DEMO_MODE}
+        demoRequests={demoRequests}
       />
 
       {/* Add Product Modal */}
@@ -532,9 +577,7 @@ export default function App() {
 
         {/* Bottom Section - All Submitted Requests (Full Width) */}
         <RequestsOverviewTable
-          apiBase={API_BASE}
-          authToken={publicAnonKey}
-          refreshTrigger={requestCount}
+          requests={demoRequests}
           onManageDatabase={() => setIsDatabaseModalOpen(true)}
         />
       </div>

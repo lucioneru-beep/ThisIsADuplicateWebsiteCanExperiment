@@ -30,6 +30,13 @@ export interface RequestSubmission {
   items: RequestItem[];
 }
 
+export interface DemoRequest extends RequestSubmission {
+  id: string;
+  drNumber: string;
+  timestamp: string;
+  totalValue: number;
+}
+
 export interface SampleRequest {
   id: string;
   timestamp: string;

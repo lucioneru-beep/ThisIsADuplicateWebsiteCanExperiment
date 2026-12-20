@@ -263,7 +263,7 @@ export function CategoryBrowserModal({
                         <div className="flex justify-between items-center mb-1">
                           <span className="text-gray-400 text-sm">Total Value:</span>
                           <span className={`text-2xl font-bold ${colors.text}`}>
-                            ₱{(selectedSize.price * quantity).toFixed(2)}
+                            ₱{(selectedSize.price * Number(quantity)).toFixed(2)}
                           </span>
                         </div>
                       </div>

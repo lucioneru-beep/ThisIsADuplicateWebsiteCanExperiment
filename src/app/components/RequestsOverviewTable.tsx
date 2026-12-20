@@ -1,62 +1,16 @@
-import { useState, useEffect } from 'react';
-import { Calendar, User, FileText, Package, Database, RefreshCw, Download } from 'lucide-react';
+import { useState } from 'react';
+import { Calendar, User, FileText, Package, Database, Download } from 'lucide-react';
 import { Button } from './ui/button';
 import { DownloadManagerModal } from './DownloadManagerModal';
-
-interface RequestItem {
-  productName: string;
-  category: string;
-  size: string;
-  quantity: number;
-  unitPrice: number;
-  total: number;
-}
-
-interface RequestRecord {
-  id: string;
-  timestamp: string;
-  submittedBy: string;
-  drNumber: string;
-  clientName: string;
-  items: RequestItem[];
-  totalValue: number;
-}
+import type { DemoRequest } from '../types';
 
 interface RequestsOverviewTableProps {
-  apiBase: string;
-  authToken: string;
-  refreshTrigger: number;
+  requests: DemoRequest[];
   onManageDatabase?: () => void;
 }
 
-export function RequestsOverviewTable({ apiBase, authToken, refreshTrigger, onManageDatabase }: RequestsOverviewTableProps) {
-  const [requests, setRequests] = useState<RequestRecord[]>([]);
-  const [loading, setLoading] = useState(false);
+export function RequestsOverviewTable({ requests, onManageDatabase }: RequestsOverviewTableProps) {
   const [showDownloadModal, setShowDownloadModal] = useState(false);
-
-  useEffect(() => {
-    fetchRequests();
-  }, [refreshTrigger]);
-
-  const fetchRequests = async () => {
-    setLoading(true);
-    try {
-      const response = await fetch(`${apiBase}/requests/all`, {
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-        },
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setRequests(data);
-      }
-    } catch (err) {
-      console.error('Error fetching requests:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const formatDate = (timestamp: string) => {
     const date = new Date(timestamp);
@@ -78,7 +32,7 @@ export function RequestsOverviewTable({ apiBase, authToken, refreshTrigger, onMa
             <div>
               <h2 className="text-2xl font-bold text-white">All Submitted Requests</h2>
               <p className="text-sm text-gray-400">
-                {requests.length} total request{requests.length !== 1 ? 's' : ''} • Auto-refreshes every 10 seconds
+                {requests.length} demo request{requests.length !== 1 ? 's' : ''} · This session only
               </p>
             </div>
           </div>
@@ -95,16 +49,6 @@ export function RequestsOverviewTable({ apiBase, authToken, refreshTrigger, onMa
               </Button>
             )}
             <Button
-              onClick={fetchRequests}
-              variant="outline"
-              size="sm"
-              className="border-[#f97316] text-[#f97316] hover:bg-[#f97316]/20 font-semibold"
-              disabled={loading}
-            >
-              <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
-              Refresh
-            </Button>
-            <Button
               onClick={() => setShowDownloadModal(true)}
               variant="outline"
               size="sm"
@@ -119,14 +63,7 @@ export function RequestsOverviewTable({ apiBase, authToken, refreshTrigger, onMa
 
       {/* Content */}
       <div className="p-6">
-        {loading && requests.length === 0 ? (
-          <div className="flex items-center justify-center py-12">
-            <div className="text-center space-y-3">
-              <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#f97316] mx-auto"></div>
-              <p className="text-gray-400">Loading requests...</p>
-            </div>
-          </div>
-        ) : requests.length === 0 ? (
+        {requests.length === 0 ? (
           <div className="text-center py-12">
             <Database className="w-16 h-16 text-gray-600 mx-auto mb-4" />
             <p className="text-gray-400 text-lg">No requests submitted yet</p>

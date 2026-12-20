@@ -1,0 +1,10 @@
+{
+  "description": "Manage inventory and sample requests efficiently with real-time updates, detailed summaries, and downloadable reports tailored for executives.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

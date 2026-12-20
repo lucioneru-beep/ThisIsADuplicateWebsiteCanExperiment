@@ -1,29 +1,23 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { ArrowLeft, Send, Download, CheckCircle, FileText, Calendar } from 'lucide-react';
 import { ProductSearchForm } from './ProductSearchForm';
 import { ClientRequestTable } from './ClientRequestTable';
-import { Product, RequestItem } from '../types';
+import { Product, RequestItem, RequestSubmission } from '../types';
 import { toast } from 'sonner';
 import { Button } from './ui/button';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { NexaBoxLogo } from './NexaBoxLogo';
-import { projectId, publicAnonKey } from '/utils/supabase/info';
 import * as XLSX from 'xlsx';
 
 interface UserFormViewProps {
-  userName: string;
-  userEmail: string;
+  products: Product[];
+  onSubmitDemo: (submission: RequestSubmission) => void;
   onLogout: () => void;
-  apiBase: string;
-  authToken: string;
-  demoMode?: boolean;
 }
 
-export function UserFormView({ userName, userEmail, onLogout, apiBase, authToken, demoMode = false }: UserFormViewProps) {
-  const [products, setProducts] = useState<Product[]>([]);
+export function UserFormView({ products, onSubmitDemo, onLogout }: UserFormViewProps) {
   const [currentRequest, setCurrentRequest] = useState<RequestItem[]>([]);
-  const [loading, setLoading] = useState(true);
   const [lastSubmittedRequest, setLastSubmittedRequest] = useState<{
     items: RequestItem[];
     submittedBy: string;
@@ -34,33 +28,6 @@ export function UserFormView({ userName, userEmail, onLogout, apiBase, authToken
     notes?: string;
     timestamp: string;
   } | null>(null);
-
-  useEffect(() => {
-    fetchInventory();
-  }, []);
-
-  const fetchInventory = async () => {
-    setLoading(true);
-    try {
-      const response = await fetch(`${apiBase}/inventory`, {
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch inventory');
-      }
-
-      const data = await response.json();
-      setProducts(data);
-    } catch (error) {
-      console.error('Error fetching inventory:', error);
-      toast.error('Failed to load products');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleAddItem = (item: RequestItem) => {
     setCurrentRequest((prev) => [...prev, item]);
@@ -93,58 +60,11 @@ export function UserFormView({ userName, userEmail, onLogout, apiBase, authToken
       timestamp: timestamp.toISOString(),
     };
 
-    if (demoMode) {
-      // Simulate success without hitting the backend
-      const updatedProducts = products.map((product) => {
-        const requestItem = currentRequest.find((item) => item.productName === product.name);
-        if (requestItem) {
-          return { ...product, stock: Math.max(0, product.stock - requestItem.quantity) };
-        }
-        return product;
-      });
-      setProducts(updatedProducts);
-      setLastSubmittedRequest(submission);
-      setCurrentRequest([]);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      toast.success('Order submitted! (Demo mode — nothing was saved)');
-      return;
-    }
-
-    try {
-      const response = await fetch(
-        `https://${projectId}.supabase.co/functions/v1/make-server-63cffc09/submit-request`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${publicAnonKey}`,
-          },
-          body: JSON.stringify(submission),
-        }
-      );
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to submit request: ${errorText}`);
-      }
-
-      const updatedProducts = products.map((product) => {
-        const requestItem = currentRequest.find((item) => item.productName === product.name);
-        if (requestItem) {
-          return { ...product, stock: Math.max(0, product.stock - requestItem.quantity) };
-        }
-        return product;
-      });
-
-      setProducts(updatedProducts);
-      setLastSubmittedRequest(submission);
-      setCurrentRequest([]);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      toast.success('Request submitted successfully!');
-    } catch (error) {
-      console.error('Error submitting request:', error);
-      toast.error('Failed to submit request. Please try again.');
-    }
+    onSubmitDemo(submission);
+    setLastSubmittedRequest(submission);
+    setCurrentRequest([]);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    toast.success('Demo request submitted. It clears when you reload.');
   };
 
   const handleDownloadPDFRequest = () => {
@@ -156,7 +76,7 @@ export function UserFormView({ userName, userEmail, onLogout, apiBase, authToken
     // Header
     doc.setFontSize(20);
     doc.setFont('helvetica', 'bold');
-    doc.text('WONDERZYME', 14, 20);
+    doc.text('NexaBox', 14, 20);
     
     doc.setFontSize(16);
     doc.text('Sample Request Form', 14, 28);
@@ -303,12 +223,9 @@ export function UserFormView({ userName, userEmail, onLogout, apiBase, authToken
 
   return (
     <div className="min-h-screen bg-[#08090e]">
-      {/* Demo Mode Banner */}
-      {demoMode && (
-        <div className="bg-violet-600 text-white text-center text-sm font-medium py-2 px-4 sticky top-0 z-20" style={{ fontFamily: "'JetBrains Mono', monospace", letterSpacing: '0.05em' }}>
-          PORTFOLIO DEMO — browsing is live, submissions are not saved
-        </div>
-      )}
+      <div className="bg-violet-600 text-white text-center text-sm font-medium py-2 px-4" style={{ fontFamily: "'JetBrains Mono', monospace", letterSpacing: '0.05em' }}>
+        PORTFOLIO DEMO — use fictional details only · requests clear on reload
+      </div>
       {/* Header */}
       <header className="bg-[#141824] border-b border-[#1e2433] sticky top-0 z-10">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
@@ -376,11 +293,6 @@ export function UserFormView({ userName, userEmail, onLogout, apiBase, authToken
           </div>
         )}
 
-        {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#f97316]"></div>
-          </div>
-        ) : (
           <div className="space-y-6">
             {/* Step 1: Search & Add Products */}
             <div className="bg-[#141824] rounded-lg border border-[#1e2433]">
@@ -461,7 +373,6 @@ export function UserFormView({ userName, userEmail, onLogout, apiBase, authToken
               </div>
             </div>
           </div>
-        )}
       </main>
 
       {/* Footer */}

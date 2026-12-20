@@ -39,6 +39,7 @@ interface DatabaseManagerModalProps {
   onDataChange: () => void;
   products: Product[];
   demoMode?: boolean;
+  demoRequests?: RequestRecord[];
 }
 
 type ViewTab = 'browse' | 'add';
@@ -51,6 +52,7 @@ export function DatabaseManagerModal({
   onDataChange,
   products,
   demoMode = false,
+  demoRequests,
 }: DatabaseManagerModalProps) {
   const [requests, setRequests] = useState<RequestRecord[]>([]);
   const [filteredRequests, setFilteredRequests] = useState<RequestRecord[]>([]);
@@ -84,13 +86,17 @@ export function DatabaseManagerModal({
     if (isOpen) {
       fetchAllRequests();
     }
-  }, [isOpen]);
+  }, [isOpen, demoRequests]);
 
   useEffect(() => {
     filterRequests();
   }, [searchQuery, dateFilter, requests]);
 
   const fetchAllRequests = async () => {
+    if (demoMode) {
+      setRequests(demoRequests ?? []);
+      return;
+    }
     setLoading(true);
     try {
       const response = await fetch(`${apiBase}/requests/all`, {
